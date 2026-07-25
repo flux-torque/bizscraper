@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Scraper Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- ================= SIDEBAR ================= -->
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <div class="logo">
+          <span class="logo-mark">◈</span>
+          <span class="logo-text">Scraper</span>
+        </div>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-ico">▤</span><span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="analytics">
+          <span class="nav-ico">◔</span><span class="nav-label">Analytics</span>
+        </button>
+        <button class="nav-item" data-view="scrape">
+          <span class="nav-ico">+</span><span class="nav-label">Scrape</span>
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="src-tag">OSM + Google Places</div>
+      </div>
+    </aside>
+
+    <div class="backdrop" id="backdrop"></div>
+
+    <!-- ================= CONTENT ================= -->
+    <div class="content">
+      <header class="topbar">
+        <button class="hamburger" id="hamburger" aria-label="Toggle sidebar">
+          <span></span><span></span><span></span>
+        </button>
+        <h2 class="topbar-title" id="topbar-title">Dashboard</h2>
+      </header>
+
+      <main class="main">
+
+        <!-- ---------- DASHBOARD ---------- -->
+        <section id="view-dashboard" class="view">
+          <div class="view-head">
+            <div>
+              <h1>Businesses</h1>
+              <p class="sub" id="dash-count">—</p>
+            </div>
+            <div class="head-actions">
+              <button id="last-actioned" class="last-actioned" title="Jump to the last record you changed">No actions yet</button>
+              <button id="refresh-btn" class="btn ghost" title="Reload data — keeps your filters">↻ Refresh</button>
+              <button id="clear-all-btn" class="btn danger">Clear all</button>
+              <button id="export-btn" class="btn primary">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="search-wrap">
+              <span class="search-ico">⌕</span>
+              <input id="f-search" class="search" type="text" placeholder="Search name, address or BIZ id…" />
+            </div>
+            <select id="f-query" class="filter"><option value="">All queries</option></select>
+            <select id="f-status" class="filter"><option value="">All statuses</option></select>
+            <select id="f-city" class="filter"><option value="">All cities</option></select>
+            <select id="f-category" class="filter"><option value="">All categories</option></select>
+            <select id="f-phone" class="filter">
+              <option value="">Phone: any</option>
+              <option value="1">Has phone</option>
+              <option value="0">No phone</option>
+            </select>
+            <select id="f-website" class="filter">
+              <option value="">Website: any</option>
+              <option value="1">Has website</option>
+              <option value="0">No website</option>
+            </select>
+            <button id="clear-btn" class="btn link">Reset</button>
+          </div>
+
+          <div class="table-card">
+            <div class="table-scroll">
+              <table id="biz-table">
+                <thead>
+                  <tr>
+                    <th>BIZ ID</th><th>Name</th><th>Category</th><th>City</th>
+                    <th>Phone</th><th>Website</th><th>Query</th><th>Status</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div id="empty" class="empty hidden">No businesses match these filters.</div>
+          </div>
+        </section>
+
+        <!-- ---------- ANALYTICS ---------- -->
+        <section id="view-analytics" class="view hidden">
+          <div class="view-head">
+            <div>
+              <h1>Analytics</h1>
+              <p class="sub">A full breakdown of your scraped data.</p>
+            </div>
+          </div>
+          <div id="analytics-body"></div>
+        </section>
+
+        <!-- ---------- SCRAPE ---------- -->
+        <section id="view-scrape" class="view hidden">
+          <div class="view-head">
+            <div>
+              <h1>Scrape</h1>
+              <p class="sub">Pull businesses into your database by city and category.</p>
+            </div>
+          </div>
+
+          <div class="scrape-card">
+            <form id="scrape-form">
+              <div class="field">
+                <label for="source">Source</label>
+                <select id="source">
+                  <option value="google">Google Places (richer data)</option>
+                  <option value="osm">OpenStreetMap (free)</option>
+                </select>
+              </div>
+              <div class="field autocomplete">
+                <label for="city">City</label>
+                <input id="city" type="text" placeholder="Start typing a city…" autocomplete="off" required />
+                <ul id="city-suggest" class="suggest hidden"></ul>
+              </div>
+              <div class="field">
+                <label for="category">Category</label>
+                <select id="category" required>
+                  {% for c in categories %}
+                  <option value="{{ c }}">{{ c }}</option>
+                  {% endfor %}
+                  <option value="__custom__">✏️ Custom query…</option>
+                </select>
+              </div>
+              <div class="field field-custom hidden" id="custom-field">
+                <label for="custom-query">Keywords <span class="hint">— comma-separated</span></label>
+                <input id="custom-query" type="text" placeholder="e.g. homestays, hostels, hotels" autocomplete="off" />
+              </div>
+              <div class="field field-btn">
+                <button type="submit" id="scrape-btn" class="btn primary">Scrape</button>
+              </div>
+            </form>
+            <div id="scrape-status" class="scrape-status hidden"></div>
+          </div>
+
+          <div id="scrape-results" class="table-card hidden">
+            <div class="table-scroll">
+              <table id="preview-table">
+                <thead>
+                  <tr><th>Name</th><th>Address</th><th>Phone</th><th>Website</th><th>Hours</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

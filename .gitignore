@@ -1,0 +1,20 @@
+.env
+businesses.db
+server.log
+__pycache__/
+*.pyc
+ngrok.exe
+ngrok.zip
+ngrok.log
+ngrok_py.log
+ngrok_url.txt
+cloudflared.log
+.cfpath
+venv/
+.venv/
+
+# stray files
+resp.json
+*.jpeg
+*.jpg
+*.png
