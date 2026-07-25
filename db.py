@@ -112,10 +112,25 @@ def init_db():
             pass
 
         _migrate(conn)
+        _migrate_query_id_format(conn)
 
     # Optionally create the master admin from environment variables (used on a
     # fresh deploy). Never overwrites an existing master.
     seed_master_from_env()
+
+
+def _migrate_query_id_format(conn):
+    """Reformat legacy short QueryIds (CID + <7 digits) to the 10-char form
+    (CID + 7 digits), in both queries and businesses. Idempotent."""
+    rows = conn.execute("SELECT query_id FROM queries WHERE query_id LIKE 'CID%'").fetchall()
+    for (old,) in rows:
+        num = old[3:]
+        if not num.isdigit():
+            continue
+        new = f"CID{int(num):07d}"
+        if new != old:
+            conn.execute("UPDATE queries SET query_id = ? WHERE query_id = ?", (new, old))
+            conn.execute("UPDATE businesses SET query_id = ? WHERE query_id = ?", (new, old))
 
 
 def _migrate(conn):
@@ -152,7 +167,7 @@ def create_query(query_name, source, city):
             "INSERT INTO queries (query_name, source, city, created_at) VALUES (?,?,?,?)",
             (query_name, source, city, _now()),
         )
-        qid = f"CID{cur.lastrowid:04d}"
+        qid = f"CID{cur.lastrowid:07d}"  # 10-char QueryId, e.g. CID0000015
         conn.execute("UPDATE queries SET query_id = ? WHERE seq = ?", (qid, cur.lastrowid))
     return qid
 

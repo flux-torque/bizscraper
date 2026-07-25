@@ -26,6 +26,12 @@ function setCollapsed(v) { app.classList.toggle("collapsed", v); }
 setCollapsed(window.innerWidth <= 900);
 $("#hamburger").addEventListener("click", () => app.classList.toggle("collapsed"));
 $("#backdrop").addEventListener("click", () => setCollapsed(true));
+// re-apply the sensible default only when crossing the mobile/desktop breakpoint
+let _wasMobile = window.innerWidth <= 900;
+window.addEventListener("resize", debounce(() => {
+  const isMobile = window.innerWidth <= 900;
+  if (isMobile !== _wasMobile) { setCollapsed(isMobile); _wasMobile = isMobile; }
+}, 150));
 
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => {
