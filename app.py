@@ -23,6 +23,7 @@ from flask import (Flask, jsonify, redirect, render_template, request,
 
 import db
 import google_places
+import util
 
 load_dotenv()  # read GOOGLE_MAPS_API_KEY from .env
 
@@ -175,7 +176,7 @@ def parse_elements(elements):
             "osm_id": el.get("id"),
             "name": name,
             "address": address,
-            "phone": tags.get("phone") or tags.get("contact:phone", ""),
+            "phone": util.normalize_phone(tags.get("phone") or tags.get("contact:phone", "")),
             "website": tags.get("website") or tags.get("contact:website", ""),
             "email": tags.get("email") or tags.get("contact:email", ""),
             "opening_hours": tags.get("opening_hours", ""),

@@ -11,6 +11,8 @@ import time
 
 import requests
 
+import util
+
 PLACES_URL = "https://places.googleapis.com/v1/places:searchText"
 
 # Enterprise-tier fields: name, address, phone, website, hours, location.
@@ -140,7 +142,7 @@ def _parse_place(p):
         "osm_id": p.get("id"),
         "name": (p.get("displayName") or {}).get("text", ""),
         "address": p.get("formattedAddress", ""),
-        "phone": p.get("internationalPhoneNumber") or p.get("nationalPhoneNumber", ""),
+        "phone": util.normalize_phone(p.get("internationalPhoneNumber") or p.get("nationalPhoneNumber", "")),
         "website": p.get("websiteUri", ""),
         "email": "",
         "opening_hours": hours,
