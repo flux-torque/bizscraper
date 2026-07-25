@@ -11,6 +11,7 @@ can filter/search/export the full history.
 
 import csv
 import io
+import json
 import os
 import re
 import sqlite3
@@ -450,6 +451,61 @@ def api_echo():
         "biz_id_seen": (body.get("biz_id") or request.values.get("biz_id") or ""),
         "status_seen": (body.get("status") or request.values.get("status") or ""),
     })
+
+
+@app.route("/api/manual", methods=["POST"])
+def api_manual():
+    """Manually add records from pasted JSON or CSV. Assigns BIZ ids + a QueryId."""
+    payload = request.get_json(silent=True) or {}
+    fmt = (payload.get("format") or "json").strip().lower()
+    raw = payload.get("data") or ""
+    default_city = (payload.get("city") or "").strip()
+    default_category = (payload.get("category") or "Manual").strip() or "Manual"
+    if not raw.strip():
+        return jsonify({"error": "No data provided."}), 400
+
+    # Parse into a list of lowercase-keyed dicts.
+    try:
+        if fmt == "csv":
+            reader = csv.DictReader(io.StringIO(raw))
+            rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+                    for row in reader]
+        else:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                parsed = [parsed]
+            if not isinstance(parsed, list):
+                raise ValueError("JSON must be an object or an array of objects.")
+            rows = [{str(k).strip().lower(): ("" if v is None else str(v).strip())
+                     for k, v in rec.items()} for rec in parsed]
+    except (ValueError, csv.Error) as e:
+        return jsonify({"error": f"Could not parse {fmt.upper()}: {e}"}), 400
+
+    # Map common column aliases -> our fields.
+    records = []
+    for r in rows:
+        name = (r.get("name") or r.get("business") or r.get("business_name") or "").strip()
+        if not name:
+            continue
+        records.append({
+            "name": name,
+            "phone": util.normalize_phone(r.get("phone") or r.get("mobile") or r.get("contact") or ""),
+            "website": r.get("website") or r.get("url") or "",
+            "address": r.get("address") or "",
+            "email": r.get("email") or "",
+            "opening_hours": r.get("opening_hours") or r.get("hours") or "",
+            "city": r.get("city") or "",
+            "category": r.get("category") or "",
+        })
+    if not records:
+        return jsonify({"error": "No valid records found — each row needs at least a 'name'."}), 400
+
+    short_city = default_city.split(",")[0].strip() if default_city else "Manual"
+    query_name = f"Manual import in {short_city}" if default_city else "Manual import"
+    query_id = db.create_query(query_name, "Manual", short_city)
+    added = db.add_manual_records(records, query_id, query_name,
+                                  default_city=short_city, default_category=default_category)
+    return jsonify({"ok": True, "added": added, "query_id": query_id, "query_name": query_name})
 
 
 @app.route("/api/leads/<query_id>/<int:count>")

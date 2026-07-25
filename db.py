@@ -204,6 +204,42 @@ def save_businesses(rows, category, city, source="OpenStreetMap",
     return added, len(rows) - added
 
 
+def add_manual_records(records, query_id, query_name,
+                       default_city="Manual", default_category="Manual", source="Manual"):
+    """Insert manually-provided records, each getting a fresh BIZ id.
+
+    Manual rows use a NULL osm id so they never collide on the dedup key.
+    Returns the number added.
+    """
+    now = _now()
+    added = 0
+    with get_conn() as conn:
+        for r in records:
+            name = (r.get("name") or "").strip()
+            if not name:
+                continue
+            city = (r.get("city") or default_city or "Manual").strip()
+            category = (r.get("category") or default_category or "Manual").strip()
+            cur = conn.execute(
+                """
+                INSERT INTO businesses
+                    (osm_type, osm_id, name, category, city, address, phone,
+                     website, email, opening_hours, lat, lon, source,
+                     query_id, query_name, status, scraped_at)
+                VALUES ('manual', NULL, ?,?,?,?,?,?,?,?,NULL,NULL,?,?,?,?,?)
+                """,
+                (
+                    name, category, city, r.get("address", ""), r.get("phone", ""),
+                    r.get("website", ""), r.get("email", ""), r.get("opening_hours", ""),
+                    source, query_id, query_name, "Unattended", now,
+                ),
+            )
+            conn.execute("UPDATE businesses SET biz_id = ? WHERE id = ?",
+                         (_next_biz_id(conn), cur.lastrowid))
+            added += 1
+    return added
+
+
 def update_status(biz_id, status):
     """Set the workflow status of one business by its BIZ id. Returns bool."""
     if status not in STATUSES:
@@ -264,15 +300,17 @@ def query_businesses(filters, limit=2000):
 
 
 def get_leads(query_id, count):
-    """Records for a query that HAVE a phone but DON'T have a website.
+    """Unattended records for a query that HAVE a phone but DON'T have a website.
 
-    This is the core lead segment (reachable businesses with no site yet).
+    This is the core work-queue: reachable businesses with no site yet that you
+    haven't actioned. Once a lead's status changes it drops out of this list.
     """
     with get_conn() as conn:
         rows = conn.execute(
             """
             SELECT * FROM businesses
             WHERE query_id = ?
+              AND status = 'Unattended'
               AND phone IS NOT NULL AND phone != ''
               AND (website IS NULL OR website = '')
             ORDER BY id ASC

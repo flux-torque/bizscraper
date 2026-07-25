@@ -271,6 +271,13 @@ input, select {
   height: 38px; padding: 0 12px; border: 1px solid var(--line);
   border-radius: var(--radius-sm); font-size: 13.5px; background: #fff; color: var(--ink); outline: none;
 }
+textarea {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); font-size: 13px; background: #fff; color: var(--ink);
+  outline: none; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; line-height: 1.5;
+}
+textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,91,255,.13); }
+input[type="file"] { padding: 7px 10px; height: auto; font-size: 13px; }
 
 .autocomplete { position: relative; }
 .suggest {

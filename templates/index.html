@@ -26,6 +26,9 @@
         <button class="nav-item" data-view="scrape">
           <span class="nav-ico">+</span><span class="nav-label">Scrape</span>
         </button>
+        <button class="nav-item" data-view="import">
+          <span class="nav-ico">↥</span><span class="nav-label">Import</span>
+        </button>
         <button class="nav-item hidden" id="nav-admins" data-view="admins">
           <span class="nav-ico">◇</span><span class="nav-label">Admins</span>
         </button>
@@ -168,6 +171,50 @@
                 <tbody></tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <!-- ---------- IMPORT ---------- -->
+        <section id="view-import" class="view hidden">
+          <div class="view-head">
+            <div>
+              <h1>Import data</h1>
+              <p class="sub">Paste or upload JSON / CSV records — they're added with BIZ ids and a QueryId, status Unattended.</p>
+            </div>
+          </div>
+
+          <div class="scrape-card">
+            <form id="import-form">
+              <div class="field">
+                <label for="imp-format">Format</label>
+                <select id="imp-format"><option value="json">JSON</option><option value="csv">CSV</option></select>
+              </div>
+              <div class="field">
+                <label for="imp-city">Default city <span class="hint">(optional)</span></label>
+                <input id="imp-city" type="text" placeholder="e.g. Jaipur" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="imp-category">Default category <span class="hint">(optional)</span></label>
+                <input id="imp-category" type="text" value="Manual" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="imp-file">Upload file <span class="hint">(optional)</span></label>
+                <input id="imp-file" type="file" accept=".json,.csv,.txt" />
+              </div>
+              <div class="field field-custom">
+                <label for="imp-data">Data</label>
+                <textarea id="imp-data" rows="9" placeholder='JSON: [{"name":"Joe&#39;s Cafe","phone":"7017902093","city":"Jaipur","category":"Cafes"}]&#10;&#10;CSV:&#10;name,phone,website,city,category&#10;Joe&#39;s Cafe,7017902093,,Jaipur,Cafes'></textarea>
+              </div>
+              <div class="field field-btn">
+                <button type="submit" id="import-btn" class="btn primary">Add records</button>
+              </div>
+            </form>
+            <div id="import-status" class="scrape-status hidden"></div>
+          </div>
+
+          <div class="card">
+            <h3>Accepted fields</h3>
+            <p class="sub"><b>name</b> (required), phone, website, address, city, category, email, opening_hours. Phone numbers are auto-formatted (e.g. <code>+917017902093</code>). Column aliases like <code>mobile</code>, <code>url</code>, <code>hours</code> are also recognised.</p>
           </div>
         </section>
 

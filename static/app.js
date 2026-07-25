@@ -19,7 +19,7 @@ const STATUS_COLOR = { Unattended: "#9aa1ad", Initiated: "#1f5fd6", FollowUp: "#
 
 // ================= sidebar / routing =================
 const app = $("#app");
-const TITLES = { dashboard: "Dashboard", analytics: "Analytics", scrape: "Scrape", admins: "Admins" };
+const TITLES = { dashboard: "Dashboard", analytics: "Analytics", scrape: "Scrape", import: "Import", admins: "Admins" };
 
 function setCollapsed(v) { app.classList.toggle("collapsed", v); }
 // default: open on desktop, closed on mobile
@@ -377,6 +377,50 @@ scrapeForm.addEventListener("submit", async (e) => {
     scrapeStatus.className = "scrape-status error"; scrapeStatus.textContent = "Network error: " + err.message;
   } finally { scrapeBtn.disabled = false; }
 });
+
+// ================= import =================
+const importForm = $("#import-form");
+if (importForm) {
+  $("#imp-file").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      $("#imp-data").value = reader.result;
+      if (f.name.toLowerCase().endsWith(".csv")) $("#imp-format").value = "csv";
+      else if (f.name.toLowerCase().endsWith(".json")) $("#imp-format").value = "json";
+    };
+    reader.readAsText(f);
+  });
+
+  importForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("#import-btn"), msg = $("#import-status");
+    const data = $("#imp-data").value.trim();
+    if (!data) return;
+    btn.disabled = true;
+    msg.className = "scrape-status";
+    msg.innerHTML = `<span class="spinner"></span>Importing…`;
+    try {
+      const resp = await fetch("/api/manual", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format: $("#imp-format").value, data,
+          city: $("#imp-city").value.trim(), category: $("#imp-category").value.trim(),
+        }),
+      });
+      const d = await resp.json();
+      msg.className = "scrape-status " + (resp.ok ? "success" : "error");
+      msg.innerHTML = resp.ok
+        ? `<b>${escapeHtml(d.query_id)}</b> · Added <b>${d.added}</b> record${d.added === 1 ? "" : "s"}.`
+        : (d.error || "Import failed.");
+      if (resp.ok) $("#imp-data").value = "";
+    } catch (err) {
+      msg.className = "scrape-status error";
+      msg.textContent = "Network error: " + err.message;
+    } finally { btn.disabled = false; }
+  });
+}
 
 // ================= boot =================
 loadMe();
