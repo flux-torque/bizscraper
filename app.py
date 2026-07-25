@@ -13,11 +13,13 @@ import csv
 import io
 import os
 import re
+import sqlite3
 import time
 
 import requests
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request, Response
+from flask import (Flask, jsonify, redirect, render_template, request,
+                   Response, session, url_for)
 
 import db
 import google_places
@@ -26,6 +28,33 @@ load_dotenv()  # read GOOGLE_MAPS_API_KEY from .env
 
 app = Flask(__name__)
 db.init_db()
+
+# Secret key (sessions) and API key both live in the DB, generated once and
+# persisted — never hardcoded. API key protects the /api/* endpoints.
+app.secret_key = db.ensure_secret("secret_key")
+API_KEY = db.ensure_secret("api_key", nbytes=24)
+
+# Paths reachable without a logged-in session.
+PUBLIC_PATHS = {"/login", "/logout", "/favicon.ico"}
+
+
+@app.before_request
+def guard():
+    """Gate the whole app: dashboard pages need a login; /api/* needs either a
+    logged-in session or a valid X-API-Key (so external clients can call it)."""
+    path = request.path
+    if path.startswith("/static/") or path in PUBLIC_PATHS:
+        return
+    if path.startswith("/api/"):
+        if session.get("admin"):
+            return
+        key = request.headers.get("X-API-Key") or request.values.get("api_key")
+        if key and key == db.get_setting("api_key"):
+            return
+        return jsonify({"error": "Unauthorized. Provide a valid session or X-API-Key."}), 401
+    # everything else = dashboard pages
+    if not session.get("admin"):
+        return redirect(url_for("login"))
 
 # Be a good API citizen — both services require a descriptive User-Agent.
 HEADERS = {"User-Agent": "BusinessScraperPrototype/0.2 (contact: dev.aryangangwar@gmail.com)"}
@@ -175,6 +204,70 @@ def scrape(city, category):
 @app.route("/")
 def index():
     return render_template("index.html", categories=sorted(CATEGORIES.keys()))
+
+
+# ---------------------------------------------------------------- auth
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        admin = db.verify_admin(request.form.get("username", ""),
+                                request.form.get("password", ""))
+        if admin:
+            session["admin"] = admin["username"]
+            session["role"] = admin["role"]
+            return redirect(url_for("index"))
+        return render_template("login.html", error="Invalid username or password.")
+    if session.get("admin"):
+        return redirect(url_for("index"))
+    return render_template("login.html", error=None)
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.route("/api/me")
+def api_me():
+    return jsonify({"username": session.get("admin"), "role": session.get("role")})
+
+
+def _master_only():
+    return session.get("role") == db.ROLE_MASTER
+
+
+@app.route("/api/admins", methods=["GET"])
+def api_list_admins():
+    if not _master_only():
+        return jsonify({"error": "Master admin only."}), 403
+    return jsonify({"admins": db.list_admins(), "api_key": db.get_setting("api_key")})
+
+
+@app.route("/api/admins", methods=["POST"])
+def api_add_admin():
+    if not _master_only():
+        return jsonify({"error": "Master admin only."}), 403
+    data = request.get_json(silent=True) or request.form
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    if not username or not password:
+        return jsonify({"error": "username and password are required."}), 400
+    try:
+        db.create_admin(username, password, role=db.ROLE_COADMIN, created_by=session.get("admin"))
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "That username already exists."}), 400
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admins/<int:admin_id>/delete", methods=["POST"])
+def api_delete_admin(admin_id):
+    if not _master_only():
+        return jsonify({"error": "Master admin only."}), 403
+    if not db.delete_admin(admin_id):
+        return jsonify({"error": "Cannot delete this admin (master or not found)."}), 400
+    return jsonify({"ok": True})
 
 
 @app.route("/api/scrape", methods=["POST"])

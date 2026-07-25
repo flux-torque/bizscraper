@@ -19,7 +19,7 @@ const STATUS_COLOR = { Unattended: "#9aa1ad", Initiated: "#1f5fd6", FollowUp: "#
 
 // ================= sidebar / routing =================
 const app = $("#app");
-const TITLES = { dashboard: "Dashboard", analytics: "Analytics", scrape: "Scrape" };
+const TITLES = { dashboard: "Dashboard", analytics: "Analytics", scrape: "Scrape", admins: "Admins" };
 
 function setCollapsed(v) { app.classList.toggle("collapsed", v); }
 // default: open on desktop, closed on mobile
@@ -40,6 +40,56 @@ function switchView(view) {
   $("#topbar-title").textContent = TITLES[view];
   if (view === "dashboard") refreshDashboard();
   if (view === "analytics") loadAnalytics();
+  if (view === "admins") loadAdmins();
+}
+
+// ================= session / admins =================
+async function loadMe() {
+  const me = await getJSON("/api/me");
+  $("#user-chip").textContent = me.username ? `${me.username} · ${me.role}` : "—";
+  if (me.role === "master") $("#nav-admins").classList.remove("hidden");
+}
+
+async function loadAdmins() {
+  const data = await getJSON("/api/admins");
+  if (data.error) return;
+  $("#api-key").textContent = data.api_key || "—";
+  const tbody = $("#admins-table tbody");
+  tbody.innerHTML = (data.admins || []).map((a) => `
+    <tr>
+      <td>${cell(a.username)}</td>
+      <td>${a.role === "master" ? '<span class="role-badge master">master</span>' : '<span class="role-badge">co-admin</span>'}</td>
+      <td>${cell(a.created_by)}</td>
+      <td>${a.role === "master" ? "" : `<button class="btn link del-admin" data-id="${a.id}" style="color:#c0392b">Remove</button>`}</td>
+    </tr>`).join("");
+  document.querySelectorAll(".del-admin").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("Remove this co-admin?")) return;
+    await fetch(`/api/admins/${b.dataset.id}/delete`, { method: "POST" });
+    loadAdmins();
+  }));
+}
+
+const adminForm = $("#admin-form");
+if (adminForm) {
+  adminForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("#admin-msg");
+    const resp = await fetch("/api/admins", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("#a-user").value.trim(), password: $("#a-pass").value }),
+    });
+    const data = await resp.json();
+    msg.classList.remove("hidden");
+    msg.className = "scrape-status " + (resp.ok ? "success" : "error");
+    msg.textContent = resp.ok ? "Co-admin added." : (data.error || "Failed to add.");
+    if (resp.ok) { adminForm.reset(); loadAdmins(); }
+  });
+  $("#copy-key").addEventListener("click", () => {
+    navigator.clipboard.writeText($("#api-key").textContent).then(() => {
+      $("#copy-key").textContent = "Copied!";
+      setTimeout(() => ($("#copy-key").textContent = "Copy"), 1500);
+    });
+  });
 }
 
 // ================= dashboard =================
@@ -323,4 +373,5 @@ scrapeForm.addEventListener("submit", async (e) => {
 });
 
 // ================= boot =================
+loadMe();
 refreshDashboard();

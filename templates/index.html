@@ -26,6 +26,9 @@
         <button class="nav-item" data-view="scrape">
           <span class="nav-ico">+</span><span class="nav-label">Scrape</span>
         </button>
+        <button class="nav-item hidden" id="nav-admins" data-view="admins">
+          <span class="nav-ico">◇</span><span class="nav-label">Admins</span>
+        </button>
       </nav>
       <div class="sidebar-foot">
         <div class="src-tag">OSM + Google Places</div>
@@ -41,6 +44,10 @@
           <span></span><span></span><span></span>
         </button>
         <h2 class="topbar-title" id="topbar-title">Dashboard</h2>
+        <div class="topbar-user">
+          <span class="user-chip" id="user-chip">—</span>
+          <a class="btn ghost logout-btn" href="/logout">Log out</a>
+        </div>
       </header>
 
       <main class="main">
@@ -161,6 +168,41 @@
                 <tbody></tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <!-- ---------- ADMINS (master only) ---------- -->
+        <section id="view-admins" class="view hidden">
+          <div class="view-head">
+            <div>
+              <h1>Admins</h1>
+              <p class="sub">Only you (master admin) can add or remove co-admins.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Add co-admin</h3>
+            <form id="admin-form" class="admin-form">
+              <div class="field"><label for="a-user">Username</label><input id="a-user" type="text" autocomplete="off" required /></div>
+              <div class="field"><label for="a-pass">Password</label><input id="a-pass" type="text" autocomplete="off" required /></div>
+              <div class="field field-btn"><button type="submit" class="btn primary">Add co-admin</button></div>
+            </form>
+            <div id="admin-msg" class="scrape-status hidden"></div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-scroll">
+              <table id="admins-table">
+                <thead><tr><th>Username</th><th>Role</th><th>Added by</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>API key</h3>
+            <p class="sub" style="margin-bottom:10px">Send this as header <code>X-API-Key</code> (or <code>?api_key=</code>) on API calls from outside the dashboard (e.g. iOS Shortcuts).</p>
+            <div class="apikey-row"><code id="api-key" class="apikey">—</code><button id="copy-key" class="btn ghost">Copy</button></div>
           </div>
         </section>
 

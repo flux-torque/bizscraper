@@ -1,0 +1,16 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.env
+businesses.db
+*.log
+ngrok.exe
+ngrok.zip
+ngrok_url.txt
+.cfpath
+*.jpeg
+*.jpg
+*.png
+resp.json

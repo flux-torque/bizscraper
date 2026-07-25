@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in · Scraper</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="login-wrap">
+    <form class="login-card" method="post" action="{{ url_for('login') }}">
+      <div class="login-logo"><span class="logo-mark">◈</span> Scraper</div>
+      <p class="login-sub">Sign in to continue</p>
+      {% if error %}<div class="login-error">{{ error }}</div>{% endif %}
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" required autofocus />
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <button type="submit" class="btn primary login-btn">Sign in</button>
+    </form>
+  </div>
+</body>
+</html>

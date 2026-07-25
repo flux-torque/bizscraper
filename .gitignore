@@ -18,3 +18,5 @@ resp.json
 *.jpeg
 *.jpg
 *.png
+*.log
+test5001.*

@@ -6,18 +6,28 @@ filter, and export the full history — not just the last run.
 """
 
 import os
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "businesses.db")
+from werkzeug.security import generate_password_hash, check_password_hash
+
+# DB path is overridable via env so a deploy can point it at a persistent
+# volume (e.g. DB_PATH=/data/businesses.db on the server).
+DB_PATH = os.environ.get("DB_PATH") or os.path.join(os.path.dirname(__file__), "businesses.db")
 
 # Lead-workflow statuses, in progression order. First is the default.
 STATUSES = ["Unattended", "Initiated", "FollowUp", "Dead"]
+
+# Admin roles.
+ROLE_MASTER = "master"
+ROLE_COADMIN = "coadmin"
 
 
 def get_conn():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=5000")  # tolerate brief write locks under gunicorn
     return conn
 
 
@@ -73,11 +83,39 @@ def init_db():
         )
         conn.execute("INSERT OR IGNORE INTO id_counter (name, value) VALUES ('biz', 0)")
 
+        # Key/value settings — holds the Flask secret key and the API key,
+        # generated at runtime so no secrets live in the code.
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)"
+        )
+        # Dashboard admins (master + co-admins).
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS admins (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                username      TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                role          TEXT NOT NULL DEFAULT 'coadmin',
+                created_by    TEXT,
+                created_at    TEXT
+            )
+            """
+        )
+
         conn.execute("CREATE INDEX IF NOT EXISTS idx_city ON businesses(city)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_category ON businesses(category)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_query ON businesses(query_id)")
 
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")  # better read/write concurrency
+        except sqlite3.OperationalError:
+            pass
+
         _migrate(conn)
+
+    # Optionally create the master admin from environment variables (used on a
+    # fresh deploy). Never overwrites an existing master.
+    seed_master_from_env()
 
 
 def _migrate(conn):
@@ -301,3 +339,81 @@ def get_analytics():
         "top_cities": top_cities,
         "top_categories": top_categories,
     }
+
+
+# ------------------------------------------------------------------ settings
+
+def get_setting(key, default=None):
+    with get_conn() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def set_setting(key, value):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
+
+def ensure_secret(key, nbytes=32):
+    """Return the stored secret for `key`, generating+persisting one if absent."""
+    val = get_setting(key)
+    if not val:
+        val = secrets.token_urlsafe(nbytes)
+        set_setting(key, val)
+    return val
+
+
+# ------------------------------------------------------------------ admins
+
+def create_admin(username, password, role=ROLE_COADMIN, created_by=None):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO admins (username, password_hash, role, created_by, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (username.strip(), generate_password_hash(password), role, created_by, _now()),
+        )
+
+
+def verify_admin(username, password):
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM admins WHERE username = ?", (username.strip(),)).fetchone()
+    if row and check_password_hash(row["password_hash"], password):
+        return {"id": row["id"], "username": row["username"], "role": row["role"]}
+    return None
+
+
+def list_admins():
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, username, role, created_by, created_at FROM admins ORDER BY id"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def delete_admin(admin_id):
+    """Delete a co-admin. Master admins can never be deleted. Returns bool."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT role FROM admins WHERE id = ?", (admin_id,)).fetchone()
+        if not row or row["role"] == ROLE_MASTER:
+            return False
+        conn.execute("DELETE FROM admins WHERE id = ?", (admin_id,))
+    return True
+
+
+def has_master():
+    with get_conn() as conn:
+        n = conn.execute("SELECT COUNT(*) FROM admins WHERE role = ?", (ROLE_MASTER,)).fetchone()[0]
+    return n > 0
+
+
+def seed_master_from_env():
+    """Create the master admin from MASTER_ADMIN_USERNAME/PASSWORD if no master
+    exists yet. Lets a fresh deploy bootstrap without hardcoding credentials."""
+    user = os.environ.get("MASTER_ADMIN_USERNAME", "").strip()
+    pw = os.environ.get("MASTER_ADMIN_PASSWORD", "")
+    if user and pw and not has_master():
+        create_admin(user, pw, role=ROLE_MASTER, created_by="env")
